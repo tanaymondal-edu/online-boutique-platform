@@ -1,0 +1,35 @@
+﻿# Local mentor instructions
+GEMINI.md
+
+# Secrets & environment
+.env
+.env.*
+*.pem
+*.key
+*.crt
+kubeconfig*
+*.kubeconfig
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
+crash.log
+
+# Ansible
+*.retry
+
+# Logs & temp
+*.log
+.DS_Store
+Thumbs.db
+
+# IDEs & Python
+.vscode/
+.idea/
+.venv/
+__pycache__/
+*.pyc
