@@ -35,7 +35,7 @@ jobs:
           uses: actions/checkout@v7
         - name: check action
           run: |
-            if [[ "$ {{ inputs.action }}" == "destroy" && "$ {{ inputs.confirm_destroy }}" != "yes" ]]; then
+            if [[ "$ {{ inputs.action }}" == "destroy" && "$ {{ inputs.confirm_destroy }}" != "yes" ]]
               echo "::error::Destroy action requires confirmation. Please type 'yes' to proceed."
               exit 1
             
