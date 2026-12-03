@@ -1,0 +1,63 @@
+name: My Boutique Platform Workflow
+
+on:
+    workflow_dispatch:
+     inputs:
+        action:
+            description: "Trigger the workflow manually"
+            required: true
+            type: choice
+            options:
+            - status
+            - deploy
+            - start
+            - stop
+            - update
+            - destroy
+        environment:
+            description: "Select the environment"
+            required: true
+            type: choice
+            default: dev
+            options:
+            - dev
+            - prod
+        confirm_destroy:
+            description: "Confirm destroy action? Type 'yes' to proceed"
+            required: false
+            type: string
+            default: ""
+jobs:
+  control-plane:
+    runs-on: ubuntu-latest
+    steps:
+        - name: Checkout repository
+          uses: actions/checkout@v7
+        - name: check action
+          run: |
+            if [[ "$ {{ inputs.action }}" == "destroy" && "$ {{ inputs.confirm_destroy }}" != "yes" ]]; then
+              echo "::error::Destroy action requires confirmation. Please type 'yes' to proceed."
+              exit 1
+            
+        - name: setup env file
+          id: config-env
+          run: |
+           CONFIG_FILE="config/${{ inputs.environment }}.yaml"
+           if [[ ! -f "$CONFIG_FILE"]]; then
+             echo "::error::Configuration file for environment '${{ inputs.environment }}'.yaml does not exist."
+              exit 1
+           fi
+            echo "aws_region=$(yq '.aws_region' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
+            echo "instance_type=$(yq '.instance_type' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
+            echo "app_version=$(yq '.app_version' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
+            echo "enable_loadgenerator=$(yq '.enable_loadgenerator' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
+        - name: DRY_RUN
+          run: |
+           echo "Action: ${{ inputs.action}}"
+           echo "Environment: ${{ inputs.environment}}"
+           echo "AWS Region: ${{ steps.config-env.outputs.aws_region }}"
+           echo "Instance Type: ${{ steps.config-env.outputs.instance_type }}"
+           echo "App Version: ${{ steps.config-env.outputs.app_version }}"
+           echo "Enable Load Generator: ${{ steps.config-env.outputs.enable_loadgenerator }}"
+           echo "Destroy Confirmation: ${{ inputs.confirm_destroy }}"
+           echo "Dry run completed. No actions were performed."
