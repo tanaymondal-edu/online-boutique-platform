@@ -30,6 +30,9 @@ on:
 jobs:
   control-plane:
     runs-on: ubuntu-latest
+    permissions:
+        id-token: write
+        contents: read
     steps:
         - name: Checkout repository
           uses: actions/checkout@v7
@@ -54,7 +57,18 @@ jobs:
             echo "enable_loadgenerator=$(yq '.enable_loadgenerator' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
             echo "tf_workspace=ob-${{ inputs.environment }}" >> "$GITHUB_OUTPUT"
             fi
-       
+        - name: setup AWS credentials
+          uses: aws-actions/configure-aws-credentials@v6
+          with:
+            role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+            aws-region: ${{ steps.config-env.outputs.aws_region }}
+        - name: Verify AWS credentials
+          run: |
+            ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+            echo "::add-mask::$ACCOUNT_ID"
+            ARN=$(aws sts get-caller-identity --query Arn --output text)
+            echo "### AWS Identity" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **ARN:** \`$ARN\`" >> "$GITHUB_STEP_SUMMARY"
         - name: DRY_RUN
           run: |
            if [[ "${{ inputs.action }}" != "destroy-all" ]]; then
@@ -70,4 +84,5 @@ jobs:
            echo "Files in config/targets/:"
            ls config/targets/*.yaml
            fi
+           echo ""
            echo "Dry run completed. No actions were performed."
