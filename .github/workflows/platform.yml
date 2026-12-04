@@ -35,17 +35,18 @@ jobs:
           uses: actions/checkout@v7
         - name: check action
           run: |
-            if [[ "$ {{ inputs.action }}" == "destroy" && "$ {{ inputs.confirm_destroy }}" != "yes" ]]
+            if [[ "${{ inputs.action }}" == "destroy" && "${{ inputs.confirm_destroy }}" != "yes" ]]; then
               echo "::error::Destroy action requires confirmation. Please type 'yes' to proceed."
               exit 1
-            
+            fi
+
         - name: setup env file
           id: config-env
           run: |
            CONFIG_FILE="config/${{ inputs.environment }}.yaml"
-           if [[ ! -f "$CONFIG_FILE"]]; then
+           if [[ ! -f "$CONFIG_FILE" ]]; then
              echo "::error::Configuration file for environment '${{ inputs.environment }}'.yaml does not exist."
-              exit 1
+             exit 1
            fi
             echo "aws_region=$(yq '.aws_region' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
             echo "instance_type=$(yq '.instance_type' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
