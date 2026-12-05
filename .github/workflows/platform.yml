@@ -4,18 +4,14 @@ on:
     workflow_dispatch:
      inputs:
         action:
-            description: "Trigger the workflow manually.(Default: status)"
+            description: "Trigger the workflow manually.(Default: deploy)"
             required: true
             type: choice
-            default: status
+            default: deploy
             options:
-            - status
             - deploy
-            - start
-            - stop
-            - update
             - destroy
-            - destroy-all
+
         environment:
             description: "Select the environment.(Default: dev)"
             required: true
@@ -38,7 +34,7 @@ jobs:
           uses: actions/checkout@v7
         - name: check action
           run: |
-            if [[ "${{ inputs.action }}" == "destroy" || "${{ inputs.action }}" == "destroy-all" ]] && [[ "${{ inputs.confirm_destroy }}" != "yes" ]]; then
+            if [[ "${{ inputs.action }}" == "destroy" && "${{ inputs.confirm_destroy }}" != "yes" ]]; then
               echo "::error::Destroy action requires confirmation. Please type 'yes' to proceed."
               exit 1
             fi
@@ -50,40 +46,66 @@ jobs:
            if [[ ! -f "$CONFIG_FILE" ]]; then
              echo "::error::Configuration file for environment '${{ inputs.environment }}'.yaml does not exist."
              exit 1
-            elif [[ "${{ inputs.action }}" != "destroy-all" ]]; then
+            fi
             echo "aws_region=$(yq '.aws_region' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
             echo "instance_type=$(yq '.instance_type' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
             echo "app_version=$(yq '.app_version' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
             echo "enable_loadgenerator=$(yq '.enable_loadgenerator' $CONFIG_FILE)" >> "$GITHUB_OUTPUT"
             echo "tf_workspace=ob-${{ inputs.environment }}" >> "$GITHUB_OUTPUT"
-            fi
         - name: setup AWS credentials
           uses: aws-actions/configure-aws-credentials@v6
           with:
             aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
             aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
             aws-region: ${{ steps.config-env.outputs.aws_region }}
-        - name: Verify AWS credentials
+        # - name: Verify AWS credentials
+        #   run: |
+        #     ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+        #     echo "::add-mask::$ACCOUNT_ID"
+        #     ARN=$(aws sts get-caller-identity --query Arn --output text)
+        #     echo "### AWS Identity" >> "$GITHUB_STEP_SUMMARY"
+        #     echo "- **ARN:** \`$ARN\`" >> "$GITHUB_STEP_SUMMARY"
+        # - name: DRY_RUN
+        #   run: |
+        #    if [[ "${{ inputs.action }}" != "destroy-all" ]]; then
+        #    echo "Action: ${{ inputs.action}}"
+        #    echo "Environment: ${{ inputs.environment}}"
+        #    echo "AWS Region: ${{ steps.config-env.outputs.aws_region }}"
+        #    echo "Instance Type: ${{ steps.config-env.outputs.instance_type }}"
+        #    echo "App Version: ${{ steps.config-env.outputs.app_version }}"
+        #    echo "Enable Load Generator: ${{ steps.config-env.outputs.enable_loadgenerator }}"
+        #    echo "Destroy Confirmation: ${{ inputs.confirm_destroy }}"
+        #    echo "Configuration Files: ${{ steps.config-env.outputs.tf_workspace }}"
+        #    elif [[ "${{ inputs.action }}" == "destroy-all" ]]; then
+        #    echo "Files in config/targets/:"
+        #    ls config/targets/*.yaml
+        #    fi
+        #    echo ""
+        #    echo "Dry run completed. No actions were performed."
+        - name: Setup Terraform
+          uses: hashicorp/setup-terraform@v4
+          with:
+            cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+            terraform_wrapper: false
+        - name: Run Terraform on ${{ inputs.action }} for ${{ inputs.environment }}
+          working-directory: ./infra
+          env:
+            TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
+            TF_WORKSPACE: ${{ steps.config-env.outputs.tf_workspace }}
+            TF_VAR_target: ${{ inputs.environment }}
+            TF_VAR_aws_region: ${{ steps.config-env.outputs.aws_region }}
+            TF_VAR_instance_type: ${{ steps.config-env.outputs.instance_type }}
           run: |
-            ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-            echo "::add-mask::$ACCOUNT_ID"
-            ARN=$(aws sts get-caller-identity --query Arn --output text)
-            echo "### AWS Identity" >> "$GITHUB_STEP_SUMMARY"
-            echo "- **ARN:** \`$ARN\`" >> "$GITHUB_STEP_SUMMARY"
-        - name: DRY_RUN
-          run: |
-           if [[ "${{ inputs.action }}" != "destroy-all" ]]; then
-           echo "Action: ${{ inputs.action}}"
-           echo "Environment: ${{ inputs.environment}}"
-           echo "AWS Region: ${{ steps.config-env.outputs.aws_region }}"
-           echo "Instance Type: ${{ steps.config-env.outputs.instance_type }}"
-           echo "App Version: ${{ steps.config-env.outputs.app_version }}"
-           echo "Enable Load Generator: ${{ steps.config-env.outputs.enable_loadgenerator }}"
-           echo "Destroy Confirmation: ${{ inputs.confirm_destroy }}"
-           echo "Configuration Files: ${{ steps.config-env.outputs.tf_workspace }}"
-           elif [[ "${{ inputs.action }}" == "destroy-all" ]]; then
-           echo "Files in config/targets/:"
-           ls config/targets/*.yaml
+           terraform init
+           if [[ ${{ inputs.action }} == "deploy" ]]; then
+            terraform apply -auto-approve
+            echo "Terraform apply completed successfully for environment '${{ inputs.environment }}'."
+            terraform output -raw instance_id >> "$GITHUB_STEP_SUMMARY"
+            ip_address=$(terraform output -raw public_ip)
+            echo "::add-mask::$ip_address"
+            echo "Public IP Address: $ip_address" >> "$GITHUB_STEP_SUMMARY"
+           elif [[ ${{ inputs.action }} == "destroy" ]]; then
+            terraform destroy -auto-approve
+            echo "Terraform destroy completed successfully for environment '${{ inputs.environment }}'."
            fi
-           echo ""
-           echo "Dry run completed. No actions were performed."
+
