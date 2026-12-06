@@ -128,10 +128,10 @@ jobs:
            if [[ ${{ inputs.action }} == "deploy" ]]; then
             terraform apply -auto-approve
             echo "Terraform apply completed successfully for environment '${{ inputs.environment }}'."
-            terraform output -raw instance_id >> "$GITHUB_STEP_SUMMARY"
+            echo "Instance ID: $(terraform output -raw instance_id)" >> "$GITHUB_STEP_SUMMARY"
             ip_address=$(terraform output -raw public_ip)
             echo "::add-mask::$ip_address"
-            echo "Public IP Address: $ip_address" >> "$GITHUB_STEP_SUMMARY"
+            echo -e "Public IP Address: $ip_address" >> "$GITHUB_STEP_SUMMARY"
            elif [[ ${{ inputs.action }} == "destroy" ]]; then
             terraform destroy -auto-approve
             echo "Terraform destroy completed successfully for environment '${{ inputs.environment }}'."
