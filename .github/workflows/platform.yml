@@ -115,6 +115,15 @@ jobs:
               -d '{"data":[{"type":"tags","attributes":{"name":"app:online-boutique"}}]}' \
               "https://app.terraform.io/api/v2/workspaces/$WS_ID/relationships/tags" >/dev/null
             echo "Verified tag 'app:online-boutique' on $TF_WORKSPACE ($WS_ID)"
+        
+        - name: Cache Terraform providers
+          uses: actions/cache@v6
+          with:
+            path: ~/.terraform.d/plugin-cache
+            key: ${{ runner.os }}-tf-${{ hashFiles('infra/versions.tf') }}
+          
+        - name: Ensure Terraform plugin cache dir exists
+          run: mkdir -p ~/.terraform.d/plugin-cache
         - name: Run Terraform on ${{ inputs.action }} for ${{ inputs.environment }}
           working-directory: ./infra
           env:
@@ -123,15 +132,17 @@ jobs:
             TF_VAR_target: ${{ inputs.environment }}
             TF_VAR_aws_region: ${{ steps.config-env.outputs.aws_region }}
             TF_VAR_instance_type: ${{ steps.config-env.outputs.instance_type }}
+            TF_PLUGIN_CACHE_DIR: ~/.terraform.d/plugin-cache
           run: |
            terraform init
            if [[ ${{ inputs.action }} == "deploy" ]]; then
-            terraform apply -auto-approve
-            echo "Terraform apply completed successfully for environment '${{ inputs.environment }}'."
-            echo "Instance ID: $(terraform output -raw instance_id)" >> "$GITHUB_STEP_SUMMARY"
+            set -o pipefail
+            terraform apply -auto-approve | sed -E 's/(public_ip[[:space:]]*=[[:space:]]*)"[0-9.]+"/\1"***"/'
             ip_address=$(terraform output -raw public_ip)
             echo "::add-mask::$ip_address"
-            echo -e "Public IP Address: $ip_address" >> "$GITHUB_STEP_SUMMARY"
+            echo "Terraform apply completed successfully for environment '${{ inputs.environment }}'."
+            echo "Instance ID: $(terraform output -raw instance_id)" >> "$GITHUB_STEP_SUMMARY"
+            echo -e "Public IP Address: <$ip_address>" >> "$GITHUB_STEP_SUMMARY"
            elif [[ ${{ inputs.action }} == "destroy" ]]; then
             terraform destroy -auto-approve
             echo "Terraform destroy completed successfully for environment '${{ inputs.environment }}'."
