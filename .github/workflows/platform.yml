@@ -87,6 +87,36 @@ jobs:
           with:
             cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
             terraform_wrapper: false
+        - name: Ensure HCP Terraform workspace exists
+          if: inputs.action == 'deploy'
+          env:
+            TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
+            TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
+            TF_WORKSPACE: ${{ steps.config-env.outputs.tf_workspace }}
+          run: |
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+              -H "Authorization: Bearer $TF_API_TOKEN" \
+              "https://app.terraform.io/api/v2/organizations/$TF_CLOUD_ORGANIZATION/workspaces/$TF_WORKSPACE")
+
+            if [[ "$STATUS" == "404" ]]; then
+              curl -sf -X POST \
+                -H "Authorization: Bearer $TF_API_TOKEN" \
+                -H "Content-Type: application/vnd.api+json" \
+                -d "{
+                  \"data\": {
+                    \"type\": \"workspaces\",
+                    \"attributes\": {
+                      \"name\": \"$TF_WORKSPACE\",
+                      \"execution-mode\": \"local\",
+                      \"tag-names\": [\"app:online-boutique\"]
+                    }
+                  }
+                }" \
+                "https://app.terraform.io/api/v2/organizations/$TF_CLOUD_ORGANIZATION/workspaces" >/dev/null
+              echo "Created HCP workspace: $TF_WORKSPACE"
+            else
+              echo "HCP workspace '$TF_WORKSPACE' already exists."
+            fi
         - name: Run Terraform on ${{ inputs.action }} for ${{ inputs.environment }}
           working-directory: ./infra
           env:
