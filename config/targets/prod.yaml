@@ -1,4 +1,4 @@
-environment: dev
+environment: prod
 aws_region: us-east-1
 instance_type: t3.medium
 app_version: v0.0.1
