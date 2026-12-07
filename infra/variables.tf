@@ -32,3 +32,9 @@ variable "allowed_admin_cidr"{
     nullable=false
     default="0.0.0.0/0"
 }
+variable "ssh_public_key"{
+    type= string
+    description = "The SSH public key for accessing the EC2 instance"
+    nullable = false
+    sensitive = true
+}

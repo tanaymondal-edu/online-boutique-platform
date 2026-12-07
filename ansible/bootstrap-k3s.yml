@@ -1,0 +1,59 @@
+---
+- name: Single Node K3s on EC2
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Wait for SSH to become available
+      wait_for_connection:
+        delay: 10
+        timeout: 300
+
+    - name: Gather facts
+      setup:
+
+    - name: Wait for cloud-init to finish
+      command: cloud-init status --wait
+      changed_when: false
+      failed_when: false
+
+    - name: Install Prerequisites
+      apt:
+        name:
+          - curl
+          - ca-certificates
+        state: present
+        update_cache: true
+
+    - name: Install K3s
+      get_url:
+        url: https://get.k3s.io
+        dest: /tmp/k3s-install.sh
+        mode: "0755"
+        force: false
+
+    - name: Run K3s install script
+      command: /tmp/k3s-install.sh
+      environment:
+        INSTALL_K3S_VERSION: "v1.37.3+k3s1"
+        INSTALL_K3S_EXEC: "server --tls-san {{ ansible_host }} --write-kubeconfig-mode 644"
+      register: k3s_install
+      changed_when: "'No change detected so skipping service start' not in k3s_install.stdout" #used to avoid false positive when k3s is already installed and made it idempotent with just 'not in' statement
+
+
+    - name: Enable K3s service
+      systemd:
+        name: k3s
+        enabled: true
+        state: started
+
+    - name: Wait for K3s to be ready
+      command: >
+        kubectl get nodes -o jsonpath='{.items[0].status.conditions[?(@.type=="Ready")].status}'
+      register: k3s_ready_status
+      retries: 12
+      delay: 10
+      until: k3s_ready_status.stdout == "True"
+      changed_when: false
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml

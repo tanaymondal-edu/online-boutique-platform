@@ -124,7 +124,9 @@ jobs:
           
         - name: Ensure Terraform plugin cache dir exists
           run: mkdir -p ~/.terraform.d/plugin-cache
+
         - name: Run Terraform on ${{ inputs.action }} for ${{ inputs.environment }}
+          id: tf
           working-directory: ./infra
           env:
             TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
@@ -133,12 +135,14 @@ jobs:
             TF_VAR_aws_region: ${{ steps.config-env.outputs.aws_region }}
             TF_VAR_instance_type: ${{ steps.config-env.outputs.instance_type }}
             TF_PLUGIN_CACHE_DIR: ~/.terraform.d/plugin-cache
+            TF_VAR_ssh_public_key: ${{ vars.ssh_public_key }}
           run: |
            terraform init
            if [[ ${{ inputs.action }} == "deploy" ]]; then
             set -o pipefail
             terraform apply -auto-approve | sed -E 's/(public_ip[[:space:]]*=[[:space:]]*)"[0-9.]+"/\1"***"/'
             ip_address=$(terraform output -raw public_ip)
+            echo "public_ip=$ip_address" >> "$GITHUB_OUTPUT"
             echo "::add-mask::$ip_address"
             echo "Terraform apply completed successfully for environment '${{ inputs.environment }}'."
             echo "Instance ID: $(terraform output -raw instance_id)" >> "$GITHUB_STEP_SUMMARY"
@@ -147,4 +151,25 @@ jobs:
             terraform destroy -auto-approve
             echo "Terraform destroy completed successfully for environment '${{ inputs.environment }}'."
            fi
+        - name: Ensure Ansible is installed
+          if: inputs.action == 'deploy'
+          run: |
+           command -v ansible-playbook >/dev/null 2>&1 || pipx install --include-deps ansible
+           
+        - name: Ansible Bootstrap K3s
+          if: inputs.action == 'deploy'
+          env:
+            SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+            target_ip: ${{ steps.tf.outputs.public_ip }}
+          working-directory: ./ansible
+          run: |
+           mkdir -p ~/.ssh
+           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+           chmod 600 ~/.ssh/deploy_key
+
+           ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook -i "$target_ip," -u ubuntu --private-key ~/.ssh/deploy_key bootstrap-k3s.yml
+
+           rm -f ~/.ssh/deploy_key
+          
+
 

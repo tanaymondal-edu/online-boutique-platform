@@ -60,12 +60,17 @@ resource "aws_security_group""k3s"{
     }
 }
 
+resource "aws_key_pair" "k3s"{
+    key_name   = "ob-${var.target}-key"
+    public_key = var.ssh_public_key
+}
 
 resource "aws_instance" "k3s"{
     ami = data.aws_ami.ubuntu.id
     instance_type = var.instance_type
     vpc_security_group_ids = [aws_security_group.k3s.id]
     associate_public_ip_address = true
+    key_name = aws_key_pair.k3s.key_name
     tags = {
         Name = "ob-${var.target}-k3s"
     }
